@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>بازل التحدي — طلبك</title>
+  <style>
+    :root{
+      --grid: 3;
+      --bg: #0f1115;
+      --panel: #181c24;
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #ff5a1f;
+      --ok: #22c55e;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100dvh;
+      background:var(--bg);
+      color:var(--text);
+      font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:14px;
+      padding:16px;
+    }
+    .app{
+      width:min(100%, 460px);
+      background:var(--panel);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:18px;
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      box-shadow:0 20px 50px rgba(0,0,0,.45);
+    }
+    .header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+    }
+    .title-input{
+      flex:1;
+      background:rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--text);
+      border-radius:10px;
+      padding:8px 12px;
+      font-size:16px;
+      font-weight:700;
+      outline:none;
+    }
+    .title-display{
+      display:none;
+      text-align:center;
+      font-size:22px;
+      font-weight:800;
+      padding:4px 8px;
+    }
+    .stats{
+      display:flex;
+      justify-content:space-between;
+      font-size:13px;
+      color:var(--muted);
+      background:rgba(0,0,0,.22);
+      padding:8px 12px;
+      border-radius:10px;
+    }
+    .stats strong{color:var(--text)}
+    .board-wrap{
+      position:relative;
+      width:100%;
+      aspect-ratio:1/1;
+      border-radius:14px;
+      overflow:hidden;
+      background:#090b0e;
+      border:2px solid rgba(255,255,255,.12);
+    }
+    .board{
+      width:100%;
+      height:100%;
+      display:grid;
+      grid-template-columns:repeat(var(--grid), 1fr);
+      grid-template-rows:repeat(var(--grid), 1fr);
+      gap:2px;
+      padding:2px;
+    }
+    .tile{
+      position:relative;
+      border:0;
+      padding:0;
+      cursor:pointer;
+      background-repeat:no-repeat;
+      background-size:calc(var(--grid) * 100%) calc(var(--grid) * 100%);
+      border-radius:6px;
+      overflow:hidden;
+      transition:transform .12s ease, box-shadow .12s ease;
+    }
+    .tile.selected{
+      outline:3px solid var(--accent);
+      z-index:2;
+      transform:scale(.97);
+    }
+    .peek-overlay{
+      position:absolute;
+      inset:0;
+      background-size:cover;
+      background-position:center;
+      opacity:0;
+      pointer-events:none;
+      transition:opacity .15s ease;
+      z-index:5;
+    }
+    .peek-overlay.show{opacity:1}
+    .win-banner{
+      position:absolute;
+      inset:0;
+      display:none;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      background:rgba(10,14,20,.82);
+      backdrop-filter:blur(4px);
+      z-index:6;
+      text-align:center;
+      padding:16px;
+    }
+    .win-banner.show{display:flex}
+    .win-banner h2{margin:0;color:var(--ok);font-size:24px}
+    .controls{
+      display:grid;
+      grid-template-columns:repeat(2, 1fr);
+      gap:8px;
+    }
+    button, .upload-btn, select{
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.07);
+      color:var(--text);
+      border-radius:10px;
+      padding:10px 12px;
+      font-size:14px;
+      font-weight:600;
+      cursor:pointer;
+      text-align:center;
+    }
+    button.primary{
+      background:var(--accent);
+      border-color:transparent;
+      color:#fff;
+    }
+    button.recording{
+      background:#dc2626;
+      border-color:transparent;
+      color:#fff;
+    }
+    .row-controls{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .row-controls > *{flex:1}
+    .hint{
+      font-size:12px;
+      color:var(--muted);
+      text-align:center;
+      line-height:1.5;
+    }
+    .rec-exit{
+      display:none;
+      position:fixed;
+      top:14px;
+      left:14px;
+      z-index:50;
+      background:rgba(0,0,0,.6);
+      color:#fff;
+      border:1px solid rgba(255,255,255,.25);
+      border-radius:999px;
+      padding:6px 12px;
+      font-size:12px;
+      opacity:.65;
+    }
+    body.rec .rec-exit{display:block}
+    body.rec .app{background:transparent;border:0;box-shadow:none;padding:0}
+    body.rec .title-input,
+    body.rec .controls,
+    body.rec .row-controls,
+    body.rec .hint{display:none}
+    body.rec .title-display{display:block}
+    input[type="file"]{display:none}
+  </style>
+</head>
+<body>
+  <button class="rec-exit" id="exitRecBtn" aria-label="الخروج من وضع التسجيل">خروج (Esc)</button>
+
+  <main class="app">
+    <div class="header">
+      <input id="titleInput" class="title-input" type="text" value="تحدي طلبك — ركّب الصورة" maxlength="50" />
+      <div id="titleDisplay" class="title-display"></div>
+    </div>
+
+    <div class="stats">
+      <div>الحركات: <strong id="movesEl">0</strong></div>
+      <div>الوقت: <strong id="timeEl">00:00</strong></div>
+      <div>الحالة: <strong id="recStatusEl">جاهز</strong></div>
+    </div>
+
+    <div class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="لوحة البازل"></div>
+      <div id="peekOverlay" class="peek-overlay" aria-hidden="true"></div>
+      <div id="winBanner" class="win-banner">
+        <h2>مبروك! اكتمل التحدي</h2>
+        <p id="winSummary"></p>
+        <button class="primary" id="playAgainBtn">لعب مرة أخرى</button>
+      </div>
+    </div>
+
+    <div class="row-controls">
+      <label class="upload-btn" for="fileInput">رفع صورة</label>
+      <input id="fileInput" type="file" accept="image/*" />
+      <select id="sizeSelect" aria-label="مستوى الصعوبة">
+        <option value="3" selected>٣ × ٣ (سهل)</option>
+        <option value="4">٤ × ٤ (متقدم)</option>
+      </select>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="shuffleBtn">خلط جديد</button>
+      <button id="peekBtn" type="button">معاينة (اضغط مطولاً)</button>
+      <button id="recModeBtn" type="button">وضع التسجيل</button>
+      <button id="exportVideoBtn" type="button">تصدير فيديو</button>
+    </div>
+
+    <div class="hint">
+      اختر قطعتين لتبديل مكانهما (أو استخدم Enter / Space). في وضع التسجيل اضغط Esc للخروج.
+    </div>
+  </main>
+
+  <script>
+    const boardEl = document.getElementById('board');
+    const titleInput = document.getElementById('titleInput');
+    const titleDisplay = document.getElementById('titleDisplay');
+    const movesEl = document.getElementById('movesEl');
+    const timeEl = document.getElementById('timeEl');
+    const recStatusEl = document.getElementById('recStatusEl');
+    const peekOverlay = document.getElementById('peekOverlay');
+    const winBanner = document.getElementById('winBanner');
+    const winSummary = document.getElementById('winSummary');
+    const fileInput = document.getElementById('fileInput');
+    const sizeSelect = document.getElementById('sizeSelect');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const peekBtn = document.getElementById('peekBtn');
+    const recModeBtn = document.getElementById('recModeBtn');
+    const exitRecBtn = document.getElementById('exitRecBtn');
+    const exportVideoBtn = document.getElementById('exportVideoBtn');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+
+    let gridSize = 3;
+    let tiles = [];
+    let selectedIdx = null;
+    let moves = 0;
+    let seconds = 0;
+    let timerId = null;
+    let started = false;
+    let solved = false;
+    let imgDataUrl = '';
+
+    // تسجيل الفيديو المباشر من اللوحة
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let exportCanvas = null;
+    let exportCtx = null;
+    let exportRaf = null;
+    let sourceImg = new Image();
+
+    function drawDefaultImage() {
+      const c = document.createElement('canvas');
+      c.width = 900;
+      c.height = 900;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 900, 900);
+      grad.addColorStop(0, '#ff5a1f');
+      grad.addColorStop(1, '#181c24');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 900, 900);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.arc(450, 450, 290, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 110px Tahoma, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('طلبك', 450, 420);
+      ctx.font = '600 42px Tahoma, Arial, sans-serif';
+      ctx.fillText('تحدي البازل', 450, 520);
+      return c.toDataURL('image/jpeg', 0.92);
+    }
+
+    function setImage(dataUrl) {
+      imgDataUrl = dataUrl;
+      peekOverlay.style.backgroundImage = `url("${imgDataUrl}")`;
+      sourceImg = new Image();
+      sourceImg.onload = () => renderBoard();
+      sourceImg.src = imgDataUrl;
+    }
+
+    function cropSquareToDataUrl(img) {
+      const size = 900;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      const side = Math.min(img.width, img.height);
+      const sx = (img.width - side) / 2;
+      const sy = (img.height - side) / 2;
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      return c.toDataURL('image/jpeg', 0.92);
+    }
+
+    function resetTimer() {
+      clearInterval(timerId);
+      timerId = null;
+      seconds = 0;
+      started = false;
+      timeEl.textContent = '00:00';
+    }
+
+    function startTimer() {
+      if (started || solved) return;
+      started = true;
+      timerId = setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const s = String(seconds % 60).padStart(2, '0');
+        timeEl.textContent = `${m}:${s}`;
+      }, 1000);
+    }
+
+    function countMisplaced(arr) {
+      let bad = 0;
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] !== i) bad++;
+      }
+      return bad;
+    }
+
+    function shuffleBoard() {
+      const total = gridSize * gridSize;
+      const minMisplaced = gridSize === 3 ? 7 : 12;
+      let arr = Array.from({ length: total }, (_, i) => i);
+      let attempts = 0;
+      do {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        attempts++;
+      } while (countMisplaced(arr) < minMisplaced && attempts < 50);
+
+      tiles = arr;
+      selectedIdx = null;
+      moves = 0;
+      solved = false;
+      movesEl.textContent = '0';
+      winBanner.classList.remove('show');
+      resetTimer();
+      renderBoard();
+    }
+
+    function renderBoard() {
+      document.documentElement.style.setProperty('--grid', gridSize);
+      boardEl.innerHTML = '';
+      tiles.forEach((pieceIdx, posIdx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tile' + (selectedIdx === posIdx ? ' selected' : '');
+        btn.setAttribute('role', 'gridcell');
+        btn.setAttribute('aria-label', `قطعة ${pieceIdx + 1} في الموضع ${posIdx + 1}`);
+
+        const row = Math.floor(pieceIdx / gridSize);
+        const col = pieceIdx % gridSize;
+        const posX = gridSize === 1 ? 0 : (col / (gridSize - 1)) * 100;
+        const posY = gridSize === 1 ? 0 : (row / (gridSize - 1)) * 100;
+
+        btn.style.backgroundImage = `url("${imgDataUrl}")`;
+        btn.style.backgroundPosition = `${posX}% ${posY}%`;
+
+        btn.addEventListener('click', () => onTileClick(posIdx));
+        boardEl.appendChild(btn);
+      });
+    }
+
+    function onTileClick(posIdx) {
+      if (solved) return;
+      if (selectedIdx === null) {
+        selectedIdx = posIdx;
+        renderBoard();
+        return;
+      }
+      if (selectedIdx === posIdx) {
+        selectedIdx = null;
+        renderBoard();
+        return;
+      }
+
+      startTimer();
+      [tiles[selectedIdx], tiles[posIdx]] = [tiles[posIdx], tiles[selectedIdx]];
+      selectedIdx = null;
+      moves++;
+      movesEl.textContent = String(moves);
+      renderBoard();
+      checkWin();
+    }
+
+    function checkWin() {
+      if (tiles.every((v, i) => v === i)) {
+        solved = true;
+        clearInterval(timerId);
+        winSummary.textContent = `أنهيتها في ${moves} حركة خلال ${timeEl.textContent}`;
+        winBanner.classList.add('show');
+      }
+    }
+
+    function syncTitle() {
+      titleDisplay.textContent = titleInput.value.trim() || 'تحدي البازل';
+    }
+
+    function setRecMode(active) {
+      syncTitle();
+      document.body.classList.toggle('rec', active);
+    }
+
+    // معاينة آمنة للمس والمطوّل
+    const showPeek = () => peekOverlay.classList.add('show');
+    const hidePeek = () => peekOverlay.classList.remove('show');
+    peekBtn.addEventListener('pointerdown', showPeek);
+    peekBtn.addEventListener('pointerup', hidePeek);
+    peekBtn.addEventListener('pointerleave', hidePeek);
+    peekBtn.addEventListener('pointercancel', hidePeek);
+    peekBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const tmp = new Image();
+        tmp.onload = () => {
+          setImage(cropSquareToDataUrl(tmp));
+          shuffleBoard();
+        };
+        tmp.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    sizeSelect.addEventListener('change', () => {
+      gridSize = Number(sizeSelect.value);
+      shuffleBoard();
+    });
+
+    shuffleBtn.addEventListener('click', shuffleBoard);
+    playAgainBtn.addEventListener('click', shuffleBoard);
+    titleInput.addEventListener('input', syncTitle);
+    recModeBtn.addEventListener('click', () => setRecMode(true));
+    exitRecBtn.addEventListener('click', () => setRecMode(false));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('rec')) {
+        setRecMode(false);
+      }
+    });
+
+    // تصدير فيديو مباشر من اللوحة
+    function drawExportFrame() {
+      if (!exportCtx || !sourceImg.complete) return;
+      const w = exportCanvas.width;
+      const h = exportCanvas.height;
+      exportCtx.fillStyle = '#0f1115';
+      exportCtx.fillRect(0, 0, w, h);
+
+      // العنوان
+      exportCtx.fillStyle = '#ffffff';
+      exportCtx.font = 'bold 42px Tahoma, Arial, sans-serif';
+      exportCtx.textAlign = 'center';
+      exportCtx.fillText(titleInput.value.trim() || 'تحدي البازل', w / 2, 95);
+
+      // العداد
+      exportCtx.fillStyle = '#9aa3b2';
+      exportCtx.font = '600 28px Tahoma, Arial, sans-serif';
+      exportCtx.fillText(`الحركات: ${moves}  |  الوقت: ${timeEl.textContent}`, w / 2, 150);
+
+      // اللوحة
+      const boardSize = 900;
+      const bx = (w - boardSize) / 2;
+      const by = 200;
+      const gap = 4;
+      const cell = (boardSize - gap * (gridSize + 1)) / gridSize;
+
+      tiles.forEach((pieceIdx, posIdx) => {
+        const pRow = Math.floor(posIdx / gridSize);
+        const pCol = posIdx % gridSize;
+        const sRow = Math.floor(pieceIdx / gridSize);
+        const sCol = pieceIdx % gridSize;
+        const sSize = sourceImg.width / gridSize;
+
+        const dx = bx + gap + pCol * (cell + gap);
+        const dy = by + gap + pRow * (cell + gap);
+
+        exportCtx.drawImage(
+          sourceImg,
+          sCol * sSize, sRow * sSize, sSize, sSize,
+          dx, dy, cell, cell
+        );
+      });
+
+      exportRaf = requestAnimationFrame(drawExportFrame);
+    }
+
+    exportVideoBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+      if (typeof MediaRecorder === 'undefined') {
+        alert('متصفحك لا يدعم تصدير الفيديو المباشر.');
+        return;
+      }
+
+      exportCanvas = document.createElement('canvas');
+      exportCanvas.width = 1080;
+      exportCanvas.height = 1220;
+      exportCtx = exportCanvas.getContext('2d');
+
+      const stream = exportCanvas.captureStream(30);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        cancelAnimationFrame(exportRaf);
+        const blob = new Blob(recordedChunks, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `puzzle-${gridSize}x${gridSize}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        exportVideoBtn.textContent = 'تصدير فيديو';
+        exportVideoBtn.classList.remove('recording');
+        recStatusEl.textContent = 'تم الحفظ';
+      };
+
+      mediaRecorder.start();
+      exportVideoBtn.textContent = 'إيقاف وحفظ';
+      exportVideoBtn.classList.add('recording');
+      recStatusEl.textContent = 'جارٍ التسجيل';
+      drawExportFrame();
+    });
+
+    // تهيئة أولية
+    syncTitle();
+    setImage(drawDefaultImage());
+    shuffleBoard();
+  </script>
+</body>
+</html>
